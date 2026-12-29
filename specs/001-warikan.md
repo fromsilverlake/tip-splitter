@@ -1,5 +1,5 @@
 # 割り勘アプリ
-Status: approved
+Status: built
 
 ## Why
 食事や飲み会の会計を、幹事がその場でスマホを使って分ける。多く払う人や少なく払う人がいても合計がぴったり合い、結果をそのまま参加者に送れるようにする。
@@ -56,3 +56,4 @@ None
 - AC1〜AC9 implemented test-first, one at a time; all tests pass.
 - Review: code-review found `-0` shown as "-0円" and the split error out of sight in long lists; both fixed with tests. Simplifications applied. Security review of the app: nothing found. Findings in `.claude/hooks/guard.mjs` and `scripts/merge-approved.mjs` are outside this spec; left for the user, listed in the pull request.
 - Evaluator round 1: PASS on AC1-AC9 (app code at commit b4bf23d, unchanged since).
+- Pull request #1 opened; CI try 1: all checks pass. Status set to built.
