@@ -1,4 +1,5 @@
 import { calculate, readCount, type Errors } from "./calculate";
+import { describe } from "./describe";
 import { formatYen } from "./format";
 import { buildMessage } from "./message";
 import { checkName, defaultName } from "./name";
@@ -14,6 +15,7 @@ const totalInput = $<HTMLInputElement>("#total");
 const countInput = $<HTMLInputElement>("#count");
 const people = $("#people");
 const copyButton = $<HTMLButtonElement>("#copy");
+const announcement = $("#announcement");
 const copyStatus = $("#copy-status");
 const copyText = $<HTMLTextAreaElement>("#copy-text");
 
@@ -67,8 +69,9 @@ function createRow(index: number): Row {
 
   const isOrganizer = index === 0;
   const payment = create("div", "payment");
-  payment.append(isOrganizer ? create("p", "note", "端数を調整した残りを払います。") : fixed.element, amount);
-  element.append(name.element, payment);
+  payment.append(isOrganizer ? create("p", "note", "残りを払います") : fixed.element, amount);
+  // 金額の列が狭いので、固定額のエラーは行の幅いっぱいに出す。
+  element.append(name.element, payment, fixed.error);
   return {
     element,
     name: name.input,
@@ -123,9 +126,21 @@ function render() {
   });
 
   const names = visible.map((row) => row.name.value);
-  const copyable = result.ok && !names.some(checkName);
+  const nameErrors = names.map(checkName);
+  const isFixed = visible.map((row) => Boolean(row.fixed?.value.trim()));
+  announce(untouched ? "" : describe(result, isFixed, nameErrors));
+
+  const copyable = result.ok && !nameErrors.some(Boolean);
   setMessage(copyable ? buildMessage(result.total, names, result.amounts) : null);
   $("#copy-hint").hidden = copyable || untouched;
+}
+
+let announcing: number | undefined;
+
+/** 読み上げソフトに伝える。打っている途中の結果は読み上げない。 */
+function announce(text: string) {
+  clearTimeout(announcing);
+  announcing = setTimeout(() => (announcement.textContent = text), 600);
 }
 
 function setMessage(next: string | null) {

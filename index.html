@@ -27,10 +27,12 @@
           <label><input type="radio" name="unit" value="100" checked />100円</label>
           <label><input type="radio" name="unit" value="500" />500円</label>
         </div>
+        <p class="note">幹事以外をこの単位に切り上げ、幹事が残りを払います。</p>
         <p id="unit-error" class="error" hidden></p>
       </fieldset>
       <p id="guide">合計金額と人数を入力すると、1人ずつの支払額が出ます。</p>
       <p id="fixed-sum-error" class="error" hidden></p>
+      <p id="announcement" class="visually-hidden" role="status"></p>
       <ol id="people"></ol>
       <button id="copy" type="button" disabled aria-describedby="copy-hint">結果をコピー</button>
       <p id="copy-hint" hidden>エラーを直すとコピーできます。</p>

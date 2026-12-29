@@ -28,7 +28,7 @@ test("AC1: 入力するだけで全員の支払額が出て、単位を変える
   await expect(amounts(page)).toHaveText(["3,000円", "3,500円", "3,500円"]);
 });
 
-const fixed = (page: Page, person: number) => page.getByLabel(`${person}人目の固定額`);
+const fixed = (page: Page, person: number) => page.getByLabel(`${person}人目の固定額(円)`, { exact: true });
 
 test("AC2: 固定額を除いた残りをほかの人で分ける", async ({ page }) => {
   await fill(page, "20000", "5");
@@ -288,4 +288,87 @@ test("AC8: 保存できない環境でも使える", async ({ page }) => {
   page.once("dialog", (dialog) => void dialog.accept());
   await reset(page).click();
   await expectInitial(page);
+});
+
+for (const width of [375, 320]) {
+  test(`AC9: 幅${width}pxで、30人に20文字の名前を付けても横にスクロールしない`, async ({ page }) => {
+    await page.setViewportSize({ width, height: 700 });
+    await fill(page, "9999999", "30");
+    for (let i = 0; i < 30; i++) await names(page).nth(i).fill("寿".repeat(20));
+    await fixed(page, 2).fill("9999999");
+    await fixed(page, 3).fill("-1"); // エラーも出した状態
+    await expect(page.getByText("固定額がマイナスです")).toBeVisible();
+    const problems = () =>
+      page.evaluate(() => {
+        const found: string[] = [];
+        const limit = document.documentElement.clientWidth;
+        if (document.documentElement.scrollWidth > limit) found.push("page scrolls");
+        for (const element of document.querySelectorAll<HTMLElement>("main *")) {
+          const box = element.getBoundingClientRect();
+          if (box.width && (box.right > limit || box.left < 0)) found.push(`outside: ${element.id || element.className}`);
+        }
+        for (const element of document.querySelectorAll<HTMLElement>("input[type=text], button, #units label")) {
+          if (element.getBoundingClientRect().height < 44) found.push(`too low: ${element.id || element.textContent}`);
+          if (parseFloat(getComputedStyle(element).fontSize) < 16) found.push(`small text: ${element.id}`);
+        }
+        return found;
+      });
+    expect(await problems()).toEqual([]);
+    await fixed(page, 3).fill("");
+    await expect(amounts(page).nth(1)).toHaveText("9,999,999円");
+    expect(await problems()).toEqual([]);
+  });
+}
+
+test("AC9: キーボードだけで入力、単位の変更、コピー、やり直しができる", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  const { keyboard } = page;
+  await keyboard.press("Tab");
+  await keyboard.type("10000");
+  await keyboard.press("Tab");
+  await keyboard.type("2");
+  await keyboard.press("Tab");
+  await keyboard.press("ArrowRight");
+  await expect(unit(page, 500)).toBeChecked();
+  await keyboard.press("Tab");
+  await keyboard.type("A");
+  await keyboard.press("Tab");
+  await keyboard.type("B");
+  await keyboard.press("Tab");
+  await keyboard.type("3000");
+  await expect(amounts(page)).toHaveText(["7,000円", "3,000円"]);
+  await keyboard.press("Tab");
+  await expect(copy(page)).toBeFocused();
+  await keyboard.press("Enter");
+  await expect(page.getByText("コピーしました")).toBeVisible();
+  await keyboard.press("Tab");
+  await expect(reset(page)).toBeFocused();
+  page.once("dialog", (dialog) => void dialog.accept());
+  await keyboard.press("Enter");
+  await expectInitial(page);
+  await expect(total(page)).toBeFocused();
+});
+
+test("AC9: 結果の変化とエラーが読み上げソフトに伝わる", async ({ page }) => {
+  const announcement = page.getByRole("status").filter({ hasText: /./ });
+  await fill(page, "10000", "3");
+  await expect(announcement).toHaveText("幹事は3,200円、ほかの人は3,400円です。");
+  await fixed(page, 2).fill("1000");
+  await expect(announcement).toHaveText("幹事は4,500円、固定していない人は4,500円です。");
+  await fixed(page, 3).fill("0");
+  await expect(announcement).toHaveText("幹事は9,000円、ほかの人は固定額のとおりです。");
+  await fixed(page, 3).fill("-1");
+  await expect(announcement).toContainText("3人目の固定額がマイナスです。");
+  await expect(fixed(page, 3)).toHaveAttribute("aria-invalid", "true");
+  await expect(fixed(page, 3)).toHaveAccessibleDescription(/固定額がマイナスです。/);
+  await total(page).fill("");
+  await expect(announcement).toContainText("合計金額が空欄です。");
+});
+
+test("AC9: 長すぎる名前のエラーも読み上げソフトに伝わる", async ({ page }) => {
+  await fill(page, "10000", "2");
+  await names(page).nth(1).fill("あ".repeat(21));
+  const announcement = page.getByRole("status").filter({ hasText: /./ });
+  await expect(announcement).toContainText("2人目の名前は20文字までです。");
+  await expect(names(page).nth(1)).toHaveAccessibleDescription(/名前は20文字までです。/);
 });

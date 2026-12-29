@@ -41,6 +41,11 @@ Status: approved
 - 単位の初期値は100円、人数の初期値は空欄。
 - 人数は2〜30人、合計の上限は9,999,999円。
 - 固定額は選んだ単位に合わせず、入力した額をそのまま使う。
+- 人数を減らして隠れた人の入力は、増やすと戻る。人数を打ち直す途中(12→1→15など)で消えないようにするため。
+- 人数の欄が正しくない間は、直前の人数の参加者を、支払額なしで表示し続ける。
+- 20文字を超える名前は、黙って削らずにエラーを出す。支払額は表示したまま、直すまでコピーは押せない。
+- カンマは3桁ごとの正しい位置だけ受け付ける。「1,5」のような入力は、別の金額として読まずにエラーにする。
+- 「最初から」の確認には、ブラウザ標準の確認画面を使う。
 
 ## Needed from the user
 None
@@ -48,3 +53,4 @@ None
 ## Build log
 - Branch `feat/001-warikan` created from origin/main.
 - Foundation done: Vite, Vitest, Playwright, ESLint; check and e2e pass.
+- AC1〜AC9 implemented test-first, one at a time; all tests pass.
