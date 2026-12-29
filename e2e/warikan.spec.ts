@@ -151,3 +151,53 @@ test("AC6: 人数を打ち直す途中でも、参加者の入力は消えない
   await expect(names(page)).toHaveCount(20);
   await expect(names(page).nth(11)).toHaveValue("花子");
 });
+
+const copy = (page: Page) => page.getByRole("button", { name: "結果をコピー" });
+const MESSAGE = "合計: 10,000円\n幹事: 5,000円\n<b>太郎</b>: 5,000円";
+
+test("AC7: 結果を文章としてコピーし、コピーできたことを出す", async ({ page, context }) => {
+  await context.grantPermissions(["clipboard-read", "clipboard-write"]);
+  await expect(copy(page)).toBeDisabled();
+  await fill(page, "10000", "2");
+  await names(page).nth(1).fill("<b>太郎</b>");
+  await copy(page).click();
+  await expect(page.getByText("コピーしました")).toBeVisible();
+  const copied = await page.evaluate(() => navigator.clipboard.readText());
+  expect(copied.replaceAll("\r\n", "\n")).toBe(MESSAGE);
+
+  await total(page).fill("20000");
+  await expect(page.getByText("コピーしました")).toBeHidden();
+  await total(page).fill("");
+  await expect(copy(page)).toBeDisabled();
+});
+
+for (const [name, exists] of [
+  ["失敗する", true],
+  ["使えない", false],
+] as const) {
+  test(`AC7: クリップボードが${name}ときは文章を画面に出す`, async ({ page }) => {
+    await page.addInitScript((usable) => {
+      const value = usable ? { writeText: () => Promise.reject(new Error("denied")) } : undefined;
+      Object.defineProperty(navigator, "clipboard", { value });
+    }, exists);
+    await page.reload();
+    await fill(page, "10000", "2");
+    await names(page).nth(1).fill("<b>太郎</b>");
+    await copy(page).click();
+    const fallback = page.getByRole("textbox", { name: "コピーする文章" });
+    await expect(fallback).toHaveValue(MESSAGE);
+    await expect(fallback).toBeFocused();
+    expect(await page.evaluate(() => getSelection()?.toString())).toBe(MESSAGE);
+    await expect(page.getByText("コピーできませんでした")).toBeVisible();
+
+    await total(page).fill("20000");
+    await expect(fallback).toBeHidden();
+  });
+}
+
+test("AC7: 長すぎる名前がある間は、理由を出してコピーさせない", async ({ page }) => {
+  await fill(page, "10000", "2");
+  await names(page).nth(1).fill("あ".repeat(21));
+  await expect(copy(page)).toBeDisabled();
+  await expect(page.getByText("エラーを直すとコピーできます")).toBeVisible();
+});

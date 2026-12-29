@@ -32,6 +32,10 @@
       <p id="guide">合計金額と人数を入力すると、1人ずつの支払額が出ます。</p>
       <p id="fixed-sum-error" class="error" hidden></p>
       <ol id="people"></ol>
+      <button id="copy" type="button" disabled aria-describedby="copy-hint">結果をコピー</button>
+      <p id="copy-hint" hidden>エラーを直すとコピーできます。</p>
+      <p id="copy-status" role="status"></p>
+      <textarea id="copy-text" aria-label="コピーする文章" readonly hidden></textarea>
     </main>
     <script type="module" src="/src/main.ts"></script>
   </body>

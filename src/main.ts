@@ -1,5 +1,6 @@
 import { calculate, readCount, type Errors } from "./calculate";
 import { formatYen } from "./format";
+import { buildMessage } from "./message";
 import { checkName, defaultName } from "./name";
 
 const $ = <T extends HTMLElement>(selector: string) => {
@@ -11,6 +12,9 @@ const $ = <T extends HTMLElement>(selector: string) => {
 const totalInput = $<HTMLInputElement>("#total");
 const countInput = $<HTMLInputElement>("#count");
 const people = $("#people");
+const copyButton = $<HTMLButtonElement>("#copy");
+const copyStatus = $("#copy-status");
+const copyText = $<HTMLTextAreaElement>("#copy-text");
 
 interface Row {
   element: HTMLElement;
@@ -24,6 +28,8 @@ interface Row {
 const rows: Row[] = [];
 /** 表示中の人数。人数の欄を直している間は、直前の正しい人数のまま。 */
 let shown = 0;
+/** コピーする文章。コピーできない間は null。 */
+let message: string | null = null;
 
 function create<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") {
   const element = document.createElement(tag);
@@ -108,7 +114,46 @@ function render() {
     showError(row.fixedError, errors.fixed[i], row.fixed);
     row.amount.textContent = result.ok ? formatYen(result.amounts[i] ?? 0) : "";
   });
+
+  const names = visible.map((row) => row.name.value);
+  const copyable = result.ok && !names.some(checkName);
+  setMessage(copyable ? buildMessage(result.total, names, result.amounts) : null);
+  $("#copy-hint").hidden = copyable || untouched;
+}
+
+function setMessage(next: string | null) {
+  if (next === message) return;
+  message = next;
+  copyButton.disabled = message === null;
+  // 前の結果についての表示を残さない。
+  copyStatus.textContent = "";
+  copyText.hidden = true;
+}
+
+async function copyResult() {
+  const text = message;
+  if (text === null) return;
+  copyStatus.textContent = "";
+  copyText.hidden = true;
+  let copied = true;
+  try {
+    await navigator.clipboard.writeText(text);
+  } catch {
+    copied = false;
+  }
+  if (text !== message) return; // 待つ間に入力が変わった
+  if (copied) {
+    copyStatus.textContent = "コピーしました。";
+    return;
+  }
+  copyStatus.textContent = "コピーできませんでした。下の文章を選んでコピーしてください。";
+  copyText.value = text;
+  copyText.rows = text.split("\n").length;
+  copyText.hidden = false;
+  copyText.focus();
+  copyText.select();
 }
 
 $("main").addEventListener("input", render);
+copyButton.addEventListener("click", () => void copyResult());
 render();
