@@ -123,3 +123,31 @@ test("AC5: 名前は20文字まで。超えたら黙って削らず、直し方�
   await expect(name).toHaveValue("あ".repeat(21));
   await expect(amounts(page)).toHaveText(["5,000円", "5,000円"]);
 });
+
+test("AC6: 人数を減らして増やしても残っていた人の入力は変わらず、消えた人の固定額は計算に入らない", async ({ page }) => {
+  await fill(page, "20000", "5");
+  await names(page).nth(1).fill("太郎");
+  await fixed(page, 2).fill("2000");
+  await fixed(page, 5).fill("8000");
+  await expect(amounts(page)).toHaveText(["3,200円", "2,000円", "3,400円", "3,400円", "8,000円"]);
+
+  await count(page).fill("3");
+  await expect(amounts(page)).toHaveText(["9,000円", "2,000円", "9,000円"]);
+
+  await count(page).fill("4");
+  await expect(names(page).nth(1)).toHaveValue("太郎");
+  await expect(fixed(page, 2)).toHaveValue("2000");
+  await expect(amounts(page)).toHaveText(["6,000円", "2,000円", "6,000円", "6,000円"]);
+});
+
+test("AC6: 人数を打ち直す途中でも、参加者の入力は消えない", async ({ page }) => {
+  await fill(page, "20000", "12");
+  await names(page).nth(11).fill("花子");
+  await count(page).press("End");
+  await count(page).press("Backspace");
+  await expect(names(page)).toHaveCount(12);
+  await count(page).press("Backspace");
+  await count(page).pressSequentially("20");
+  await expect(names(page)).toHaveCount(20);
+  await expect(names(page).nth(11)).toHaveValue("花子");
+});
