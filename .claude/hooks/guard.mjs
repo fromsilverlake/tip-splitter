@@ -1,7 +1,8 @@
 // PreToolUse hook for shell commands. Everything runs without asking, except these few:
-//   1. deleting this whole project, its git history, or anything outside it (the temp folder is fine)
+//   1. deleting this whole project, its git history, its real .env files, or anything outside it (the temp folder is fine)
 //   2. force pushing, pushing to main, merging without /approve, deleting the repo or loosening its protection
 //   3. publishing a package or deploying to production
+//   4. showing the contents of real .env files
 // It splits the command into words and checks what would run. It can't see inside scripts or programs,
 // so it is a seat belt, not a security boundary.
 import { spawnSync } from "node:child_process";
@@ -18,24 +19,33 @@ const block = (why) => {
   process.exit(2);
 };
 
-// --- Split a command line into segments: { words, piped } ---
+const powershell = input.tool_name === "PowerShell"; // there a backtick escapes, in Bash it runs a command
+
+// --- Split a command line into segments: { words, piped, reads, writes } ---
 function parse(src) {
   const segments = [];
-  let seg, word, skip; // skip: the next word is a redirect target, not an argument
-  const start = (piped = false) => { seg = { words: [], piped }; word = null; skip = false; };
+  let seg, word, skip; // skip: "reads" or "writes" when the next word is a redirect target, not an argument
+  const start = (piped = false) => { seg = { words: [], piped, reads: [], writes: [] }; word = null; skip = null; };
   const add = (s) => { word = (word ?? "") + s; };
   const endWord = () => {
     if (word === null) return;
-    if (skip) skip = false; else seg.words.push(word);
+    if (skip) { seg[skip].push(word); skip = null; } else seg.words.push(word);
     word = null;
   };
-  const endSegment = (piped = false) => { endWord(); if (seg.words.length) segments.push(seg); start(piped); };
+  const endSegment = (piped = false) => { endWord(); if (seg.words.length || seg.writes.length) segments.push(seg); start(piped); };
+  const inline = (inner) => {
+    segments.push(...parse(inner));
+    add(/^\s*git rev-parse --show-toplevel\s*$/.test(inner) ? root : /^\s*pwd\s*$/.test(inner) ? "${PWD}" : "$(…)");
+  };
   const substitution = (open) => { // src[open] is the "(" of $( ... )
     let depth = 0, end = open;
     for (; end < src.length; end++) { if (src[end] === "(") depth++; if (src[end] === ")" && --depth === 0) break; }
-    const inner = src.slice(open + 1, end);
-    segments.push(...parse(inner));
-    add(/^\s*git rev-parse --show-toplevel\s*$/.test(inner) ? root : "$(…)");
+    inline(src.slice(open + 1, end));
+    return end;
+  };
+  const backticks = (open) => {
+    const j = src.indexOf("`", open + 1), end = j < 0 ? src.length : j;
+    inline(src.slice(open + 1, end));
     return end;
   };
   start();
@@ -50,11 +60,13 @@ function parse(src) {
       for (i++; i < src.length && src[i] !== '"'; i++) {
         if (src[i] === "\\" && /["$`]/.test(src[i + 1] ?? "")) add(src[++i]);
         else if (src[i] === "$" && src[i + 1] === "(") i = substitution(i + 1);
+        else if (src[i] === "`" && !powershell) i = backticks(i);
         else add(src[i]);
       }
     } else if (c === "\\" && next === "\n") i++;
     else if (c === "\\" && /[\s"'$&|;()<>]/.test(next)) add(src[++i]);
     else if (c === "$" && next === "(") i = substitution(i + 1);
+    else if (c === "`" && !powershell) i = backticks(i);
     else if (c === "$" && next === "{") {
       const j = src.indexOf("}", i), end = j < 0 ? src.length : j;
       add(src.slice(i, end + 1));
@@ -66,10 +78,10 @@ function parse(src) {
       endWord();
       if (c === "&") i++;
       while (/[>|]/.test(src[i + 1] ?? "")) i++;
-      if (src[i + 1] === "&") { i++; while (/[\d-]/.test(src[i + 1] ?? "")) i++; } else skip = true;
+      if (src[i + 1] === "&") { i++; while (/[\d-]/.test(src[i + 1] ?? "")) i++; } else skip = "writes";
     } else if (c === "<") {
       endWord();
-      if (next === "(") i = substitution(i + 1); else { while (src[i + 1] === "<") i++; skip = true; }
+      if (next === "(") i = substitution(i + 1); else { while (src[i + 1] === "<") i++; skip = "reads"; }
     } else if (c === "|") {
       if (next === "|") { i++; endSegment(); } else endSegment(true);
     } else if (/[&;\n()]/.test(c)) endSegment();
@@ -107,7 +119,11 @@ const same = (a, b) => relative(a, b) === "";
 const inside = (base, path) => { const r = relative(base, path); return !/^\.\.(?:[\\/]|$)/.test(r) && !isAbsolute(r); };
 const ours = (path) => inside(root, path) || (inside(tmpdir(), path) && !same(tmpdir(), path));
 
+// Real key files: .env, .env.local, .env* and so on, but not .env.example or .env.development.
+const keys = (word) => /^\.env(?:$|[.*?])/.test(nameOf(word)) && !/^\.env\.(?:example|development)$/.test(nameOf(word));
+
 function checkDelete(word, recursive) {
+  if (keys(word)) block("that file holds the user's keys and git can't bring it back.");
   for (const p of paths(word)) {
     if (unknown(p)) {
       if (recursive) block(`can't tell what "${word}" deletes. Write the full path.`);
@@ -142,18 +158,21 @@ function checkPush(words) {
     if (words[i] === "-C") at = resolve(at, paths(words[++i] ?? "")[0]);
     else if (words[i] === "-c") i++;
   }
+  if (words[i] === "clean" && words.slice(i + 1).some((w) => /^-[a-z]*x/i.test(w)) && !words.slice(i + 1).some((w) => /^(?:-[a-z]*n[a-z]*|--dry-run)$/i.test(w))) block("git clean -x also deletes .env.local, which git can't bring back. Leave out the x.");
   if (words[i] !== "push") return;
   const rest = words.slice(i + 1);
   const short = (letter) => rest.some((w) => /^-[a-z]+$/i.test(w) && w.includes(letter));
   if (short("n") || has(rest, "--dry-run")) return;
   if (short("f") || rest.some((w) => /^(?:--force|--mirror|\+)/.test(w))) block("force push can destroy published work.");
+  if (has(rest, "--all", "--branches")) block("this pushes main too. Name the branch.");
   const refs = rest.filter((w, k) => !w.startsWith("-") && !/^(?:-o|--push-option|--repo)$/.test(rest[k - 1] ?? "")).slice(1);
-  const branches = refs.length ? refs.map((r) => r.split(":").pop().replace(/^refs\/heads\//, "")) : ["HEAD"];
+  const branches = refs.length ? refs.map((r) => r.split(":").pop().replace(/^(?:refs\/)?heads\//, "")) : ["HEAD"];
   const current = () => spawnSync("git", ["branch", "--show-current"], { cwd: at, encoding: "utf8" }).stdout?.trim();
   if (branches.some((b) => (/^(?:HEAD|@)$/.test(b) ? current() : b) === "main")) block("main only changes through a pull request.");
 }
 
-function checkGh(rest) {
+function checkGh(all) {
+  const rest = all.filter((w, i) => !/^(?:-R|--repo)(?:=|$)/.test(w) && !/^(?:-R|--repo)$/.test(all[i - 1] ?? ""));
   const merging = "merging happens only through /approve, typed by the user.";
   if (rest[0] === "pr" && rest[1] === "merge") block(merging);
   if (rest[0] === "repo" && /^(?:delete|edit|archive|rename)$/.test(rest[1] ?? "")) block("changing or deleting the repository needs the user.");
@@ -172,7 +191,11 @@ function checkSegment(seg, earlier) {
     if (assign) { setVar(assign[1], expand(assign[2])); words.shift(); }
     else if (/^\$\w+$/.test(first) && words[1] === "=") { setVar(first.slice(1), expand(words[2] ?? "")); return; }
     else if (first === "for" && words[2] === "in") { setVar(words[1], words.slice(3).flatMap(expand)); return; }
-    else if (/^(?:sudo|do|then|else|elif|if|while|until|time|command|exec|nohup|export|env|!|\{)$/.test(first)) words.shift();
+    else if (/^(?:sudo|timeout|nice|env|stdbuf|winpty|time|nohup)$/.test(nameOf(first))) {
+      words.shift();
+      while (words[0]?.startsWith("-")) if (/^-(?:[ugknsCS]|-user|-signal|-kill-after|-adjustment)$/.test(words.shift())) words.shift();
+      if (nameOf(first) === "timeout") words.shift();
+    } else if (/^(?:do|then|else|elif|if|while|until|command|exec|export|!|\{)$/.test(first)) words.shift();
     else if (/^(?:npx|bunx)$/.test(nameOf(first))) { words.shift(); while (words[0]?.startsWith("-")) words.shift(); }
     else if (nameOf(first) === "xargs") {
       words.shift();
@@ -180,6 +203,8 @@ function checkSegment(seg, earlier) {
       words = words.filter((w) => w !== "{}");
     } else break;
   }
+  const forged = "only the user can approve a pull request.";
+  if (seg.writes.some((w) => w.includes("pr-approval.json"))) block(forged);
   if (!words.length) return;
   const cmd = nameOf(words[0]), rest = words.slice(1), targets = args(words);
 
@@ -214,7 +239,15 @@ function checkSegment(seg, earlier) {
   // 2. The published repository
   if (cmd === "git") checkPush(words);
   if (cmd === "gh") checkGh(rest);
-  if (words.some((w) => !/\s/.test(w) && w.includes("pr-approval.json")) || (cmd === "claude" && rest.some((w) => /^\s*\/approve\b/.test(w)))) block("only the user can approve a pull request.");
+  const looking = /^(?:ls|dir|cat|head|tail|grep|egrep|rg|find|test|get-content|get-childitem|select-string)$/.test(cmd);
+  if ((!looking && words.some((w) => !/\s/.test(w) && w.includes("pr-approval.json"))) || (cmd === "claude" && rest.some((w) => /^\s*\/approve\b/.test(w)))
+    || (/^(?:node|deno|bun|python3?|py|perl|ruby)$/.test(cmd) && rest.some((w) => w.includes("pr-approval.json")))) block(forged);
+
+  // 4. Keys
+  const searching = /^(?:grep|egrep|rg|sed|awk|select-string|sls)$/.test(cmd); // its first argument is a pattern
+  if (searching || /^(?:cat|type|gc|get-content|less|more|head|tail|bat|strings|base64|xxd|od|cp|copy|copy-item|mv|move|source|\.)$/.test(cmd) || (cmd === "git" && rest[0] === "add")) {
+    if (seg.reads.concat(searching ? targets.slice(1) : targets).some(keys)) block("real keys stay with the user. node scripts/check-env.mjs says which are missing.");
+  }
 
   // 3. Going live
   if (has(rest, "--dry-run")) return;

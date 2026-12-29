@@ -1,5 +1,5 @@
 // Stop hook: Claude can't finish a turn while `npm run check` fails.
-// Skips when there is no check script, when nothing changed since the last pass,
+// Skips when there is no check script, when nothing changed since the last pass, on an untouched main,
 // and while subagents are still working. Gives up after three failures on
 // identical code, so a session that is truly stuck can still report back. CI is the backstop.
 import { spawnSync } from "node:child_process";
@@ -7,6 +7,8 @@ import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "n
 import { join } from "node:path";
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
+// Exit code 2 would be ignored when the output happens to contain "No such file", so block through JSON.
+const block = (reason) => { console.log(JSON.stringify({ decision: "block", reason })); process.exit(0); };
 // A dev server left running is a "shell" task and must not switch the gate off.
 if (input.background_tasks?.some((t) => t.type === "subagent" || t.type === "workflow")) process.exit(0);
 
@@ -23,9 +25,11 @@ if (!existsSync(pkg)) process.exit(0);
 try {
   if (!JSON.parse(readFileSync(pkg, "utf8").replace(/^\uFEFF/, "")).scripts?.check) process.exit(0);
 } catch {
-  console.error("package.json is not valid JSON. Fix it before finishing.");
-  process.exit(2);
+  block("package.json is not valid JSON. Fix it before finishing.");
 }
+
+// A session that only answered questions on main has nothing to fix.
+if (git(["-C", root, "branch", "--show-current"]) === "main" && git(["-C", root, "status", "--porcelain"]) === "") process.exit(0);
 
 // Hash the whole working tree (untracked files included) through a throwaway index.
 const gitDir = git(["-C", root, "rev-parse", "--absolute-git-dir"]);
@@ -42,7 +46,8 @@ let state = {};
 try { state = JSON.parse(readFileSync(stateFile, "utf8")); } catch {}
 if (tree && state.passed === tree) process.exit(0);
 
-const run = spawnSync("npm run check", { cwd: root, shell: true, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CI: "1" } });
+// Claude Code cancels this hook after 10 minutes without a decision, so stop the check before that.
+const run = spawnSync("npm run check", { cwd: root, shell: true, timeout: 9 * 60_000, encoding: "utf8", maxBuffer: 64 * 1024 * 1024, env: { ...process.env, CI: "1" } });
 if (run.status === 0) {
   writeFileSync(stateFile, JSON.stringify({ passed: tree }));
   process.exit(0);
@@ -55,5 +60,5 @@ if (failures > 3) {
   process.exit(0);
 }
 const output = `${run.stdout ?? ""}\n${run.stderr ?? ""}`.trim().split("\n").slice(-80).join("\n").slice(-8000);
-console.error(`\`npm run check\` fails. Fix the cause (not the test) before finishing. If you can't, say exactly what is broken.\n\n${output}`);
-process.exit(2);
+const what = run.error?.code === "ETIMEDOUT" ? "took longer than 9 minutes and was stopped. Make it faster" : "fails";
+block(`\`npm run check\` ${what}. Fix the cause (not the test) before finishing. If you can't, say exactly what is broken.\n\n${output}`);

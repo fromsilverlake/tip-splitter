@@ -1,7 +1,7 @@
 // UserPromptExpansion hook: runs only when the user types /approve, never when Claude acts on its own.
 // Records which pull request was approved and at exactly which commit.
 import { spawnSync } from "node:child_process";
-import { readFileSync, writeFileSync } from "node:fs";
+import { readFileSync, rmSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const input = JSON.parse(readFileSync(0, "utf8"));
@@ -12,6 +12,10 @@ const run = (cmd, args) => {
   if (r.status !== 0) stop(`Not approved: ${(r.stderr || r.error?.message || "command failed").trim()}`);
   return r.stdout.trim();
 };
+
+// Whatever happens below, an older approval must not stay valid.
+const file = join(resolve(cwd, run("git", ["rev-parse", "--git-common-dir"])), "pr-approval.json");
+rmSync(file, { force: true });
 
 const arg = String(input.command_args ?? "").trim().replace(/^#/, "");
 if (arg && !/^\d+$/.test(arg)) stop("Usage: /approve <pull request number>");
@@ -25,6 +29,5 @@ const pr = JSON.parse(run("gh", ["pr", "view", number, "--json", "number,title,s
 if (pr.state !== "OPEN") stop(`Pull request #${number} is ${pr.state.toLowerCase()}.`);
 if (pr.baseRefName !== "main") stop(`Pull request #${number} targets ${pr.baseRefName}, not main.`);
 
-const file = join(resolve(cwd, run("git", ["rev-parse", "--git-common-dir"])), "pr-approval.json");
 writeFileSync(file, JSON.stringify({ number: pr.number, sha: pr.headRefOid, at: Date.now() }));
 console.log(JSON.stringify({ hookSpecificOutput: { hookEventName: "UserPromptExpansion", additionalContext: `The user approved pull request #${pr.number} "${pr.title}" at commit ${pr.headRefOid.slice(0, 7)}.` } }));
