@@ -47,3 +47,42 @@ test("AC2: 幹事以外を全員固定すると幹事が残り全部を払い、
   await fixed(page, 3).fill("2500");
   await expect(amounts(page)).toHaveText(["4,500円", "3,000円", "2,500円"]);
 });
+
+test("AC3: 最初は案内だけを出し、エラーは出さない", async ({ page }) => {
+  await expect(page.getByText("合計金額と人数を入力すると")).toBeVisible();
+  await expect(page.locator(".error:visible")).toHaveCount(0);
+});
+
+test("AC3: 計算できない間は結果の代わりに理由を出し、入力は残す", async ({ page }) => {
+  await fill(page, "10000", "3");
+  await fixed(page, 2).fill("5000");
+
+  await total(page).fill("abc");
+  await expect(page.getByText("数字以外の文字")).toBeVisible();
+  await expect(amounts(page)).toHaveText(["", "", ""]);
+  await expect(total(page)).toHaveValue("abc");
+  await expect(fixed(page, 2)).toHaveValue("5000");
+
+  await total(page).fill("10000");
+  await count(page).fill("");
+  await expect(page.getByText("人数が空欄です")).toBeVisible();
+  await expect(fixed(page, 2)).toHaveValue("5000");
+
+  await count(page).fill("3");
+  await fixed(page, 2).fill("-1");
+  await expect(page.getByText("固定額がマイナスです")).toBeVisible();
+  await fixed(page, 2).fill("10001");
+  await expect(page.getByText("会計の10,000円を超えています")).toBeVisible();
+  await fixed(page, 2).fill("5000");
+  await expect(page.locator(".error:visible")).toHaveCount(0);
+  await expect(amounts(page)).toHaveText(["2,500円", "5,000円", "2,500円"]);
+});
+
+test("AC3: 切り上げで幹事が負になるときは小さい単位を案内する", async ({ page }) => {
+  await fill(page, "1000", "5");
+  await unit(page, 500).check();
+  await expect(page.getByText("単位を100円か1円にしてください")).toBeVisible();
+  await expect(amounts(page)).toHaveText(["", "", "", "", ""]);
+  await unit(page, 100).check();
+  await expect(amounts(page)).toHaveText(["200円", "200円", "200円", "200円", "200円"]);
+});

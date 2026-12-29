@@ -12,20 +12,25 @@
       <h1>割り勘</h1>
       <div class="field">
         <label for="total">合計金額(円)</label>
-        <input id="total" type="text" inputmode="numeric" autocomplete="off" />
+        <input id="total" type="text" inputmode="numeric" autocomplete="off" aria-describedby="total-error" />
+        <p id="total-error" class="error" hidden></p>
       </div>
       <div class="field">
         <label for="count">人数(幹事を含む)</label>
-        <input id="count" type="text" inputmode="numeric" autocomplete="off" />
+        <input id="count" type="text" inputmode="numeric" autocomplete="off" aria-describedby="count-error" />
+        <p id="count-error" class="error" hidden></p>
       </div>
-      <fieldset id="units">
+      <fieldset id="units" aria-describedby="unit-error">
         <legend>端数の単位</legend>
         <div class="units">
           <label><input type="radio" name="unit" value="1" />1円</label>
           <label><input type="radio" name="unit" value="100" checked />100円</label>
           <label><input type="radio" name="unit" value="500" />500円</label>
         </div>
+        <p id="unit-error" class="error" hidden></p>
       </fieldset>
+      <p id="guide">合計金額と人数を入力すると、1人ずつの支払額が出ます。</p>
+      <p id="fixed-sum-error" class="error" hidden></p>
       <ol id="people"></ol>
     </main>
     <script type="module" src="/src/main.ts"></script>
