@@ -98,3 +98,28 @@ test("AC4: 全角数字とカンマ入りの入力を受け付け、金額をカ
   await fixed(page, 2).fill("１，０００");
   await expect(amounts(page)).toHaveText(["9,998,999円", "1,000円"]);
 });
+
+const names = (page: Page) => page.getByRole("textbox", { name: "の名前" });
+
+test("AC5: 空欄なら「幹事」「2人目」…と表示し、名前は文字のまま表示する", async ({ page }) => {
+  await fill(page, "10000", "3");
+  const rows = page.getByRole("listitem");
+  await expect(rows.nth(0)).toContainText("幹事");
+  await expect(rows.nth(1)).toContainText("2人目");
+  await expect(rows.nth(2)).toContainText("3人目");
+  await expect(names(page).nth(1)).toHaveAttribute("placeholder", "2人目");
+  await names(page).nth(1).fill("<b>太郎</b>");
+  await expect(names(page).nth(1)).toHaveValue("<b>太郎</b>");
+  await expect(page.locator("b")).toHaveCount(0);
+});
+
+test("AC5: 名前は20文字まで。超えたら黙って削らず、直し方を出す", async ({ page }) => {
+  await fill(page, "10000", "2");
+  const name = names(page).nth(1);
+  await name.fill("あ".repeat(19) + "🍺");
+  await expect(page.locator(".error:visible")).toHaveCount(0);
+  await name.fill("あ".repeat(21));
+  await expect(page.getByText("名前は20文字までです。1文字減らしてください。")).toBeVisible();
+  await expect(name).toHaveValue("あ".repeat(21));
+  await expect(amounts(page)).toHaveText(["5,000円", "5,000円"]);
+});

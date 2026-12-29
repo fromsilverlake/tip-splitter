@@ -1,5 +1,6 @@
 import { calculate, readCount, type Errors } from "./calculate";
 import { formatYen } from "./format";
+import { checkName, defaultName } from "./name";
 
 const $ = <T extends HTMLElement>(selector: string) => {
   const element = document.querySelector<T>(selector);
@@ -13,6 +14,9 @@ const people = $("#people");
 
 interface Row {
   element: HTMLElement;
+  name: HTMLInputElement;
+  nameError: HTMLElement;
+  /** 幹事の額は固定できないので null。 */
   fixed: HTMLInputElement | null;
   fixedError: HTMLElement;
   amount: HTMLElement;
@@ -21,29 +25,51 @@ const rows: Row[] = [];
 /** 表示中の人数。人数の欄を直している間は、直前の正しい人数のまま。 */
 let shown = 0;
 
-const defaultName = (index: number) => (index === 0 ? "幹事" : `${index + 1}人目`);
+function create<K extends keyof HTMLElementTagNameMap>(tag: K, className: string, text = "") {
+  const element = document.createElement(tag);
+  element.className = className;
+  element.textContent = text;
+  return element;
+}
+
+/** 見出し、入力欄、エラーの組を作る。 */
+function createField(id: string, label: string, accessibleName: string) {
+  const element = create("div", "field");
+  const labelElement = create("label", "", label);
+  const input = create("input", "");
+  const error = create("p", "error");
+  input.type = "text";
+  input.autocomplete = "off";
+  input.id = labelElement.htmlFor = id;
+  input.ariaLabel = accessibleName;
+  error.id = `${id}-error`;
+  input.setAttribute("aria-describedby", error.id);
+  element.append(labelElement, input, error);
+  return { element, input, error };
+}
 
 function createRow(index: number): Row {
-  const element = document.createElement("li");
-  const title = document.createElement("span");
-  title.textContent = defaultName(index);
-  const amount = document.createElement("span");
+  const person = defaultName(index);
+  const element = create("li", "person");
+  const name = createField(`name-${index}`, person, `${person}の名前`);
+  name.input.placeholder = person;
+  const fixed = createField(`fixed-${index}`, "固定額(円)", `${person}の固定額(円)`);
+  fixed.input.inputMode = "numeric";
+  const amount = create("p", "amount");
   amount.dataset.testid = "amount";
-  const fixedError = document.createElement("p");
-  fixedError.className = "error";
-  fixedError.id = `fixed-error-${index}`;
 
-  let fixed: HTMLInputElement | null = null;
-  if (index > 0) {
-    fixed = document.createElement("input");
-    fixed.type = "text";
-    fixed.inputMode = "numeric";
-    fixed.autocomplete = "off";
-    fixed.ariaLabel = `${defaultName(index)}の固定額(円)`;
-    fixed.setAttribute("aria-describedby", fixedError.id);
-  }
-  element.append(title, ...(fixed ? [fixed] : []), amount, fixedError);
-  return { element, fixed, fixedError, amount };
+  const isOrganizer = index === 0;
+  const payment = create("div", "payment");
+  payment.append(isOrganizer ? create("p", "note", "端数を調整した残りを払います。") : fixed.element, amount);
+  element.append(name.element, payment);
+  return {
+    element,
+    name: name.input,
+    nameError: name.error,
+    fixed: isOrganizer ? null : fixed.input,
+    fixedError: fixed.error,
+    amount,
+  };
 }
 
 function showError(element: HTMLElement, message: string | undefined, input?: HTMLInputElement | null) {
@@ -78,6 +104,7 @@ function render() {
   showError($("#unit-error"), errors.unit);
   showError($("#fixed-sum-error"), errors.fixedSum);
   visible.forEach((row, i) => {
+    showError(row.nameError, checkName(row.name.value), row.name);
     showError(row.fixedError, errors.fixed[i], row.fixed);
     row.amount.textContent = result.ok ? formatYen(result.amounts[i] ?? 0) : "";
   });

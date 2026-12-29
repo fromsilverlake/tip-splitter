@@ -13,7 +13,7 @@ export function parseInteger(text: string): Parsed {
   const normalized = toHalfWidth(text.trim());
   if (normalized === "") return problem((name) => `${name}が空欄です。`);
   if (/^-?(\d+|\d{1,3}(,\d{3})+)$/.test(normalized)) return { value: Number(normalized.replaceAll(",", "")) };
-  if (/^-?[\d,]*\d$/.test(normalized)) return problem((name) => `${name}のカンマの位置が正しくありません。`);
+  if (/^-?[\d,]*,[\d,]*$/.test(normalized)) return problem((name) => `${name}のカンマの位置が正しくありません。`);
   if (/^-?[\d,]*\.\d*$/.test(normalized)) return problem((name) => `${name}に小数は使えません。`);
   return problem((name) => `${name}に数字以外の文字が入っています。`);
 }
