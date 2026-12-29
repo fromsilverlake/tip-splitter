@@ -201,3 +201,91 @@ test("AC7: 長すぎる名前がある間は、理由を出してコピーさせ
   await expect(copy(page)).toBeDisabled();
   await expect(page.getByText("エラーを直すとコピーできます")).toBeVisible();
 });
+
+const reset = (page: Page) => page.getByRole("button", { name: "最初から" });
+
+async function fillEverything(page: Page) {
+  await fill(page, "20,000", "4");
+  await unit(page, 500).check();
+  await names(page).nth(0).fill("次郎");
+  await names(page).nth(2).fill("太郎");
+  await fixed(page, 3).fill("8000");
+}
+
+async function expectEverything(page: Page) {
+  await expect(total(page)).toHaveValue("20,000");
+  await expect(count(page)).toHaveValue("4");
+  await expect(unit(page, 500)).toBeChecked();
+  await expect(names(page).nth(0)).toHaveValue("次郎");
+  await expect(names(page).nth(2)).toHaveValue("太郎");
+  await expect(fixed(page, 3)).toHaveValue("8000");
+  await expect(amounts(page)).toHaveText(["4,000円", "4,000円", "8,000円", "4,000円"]);
+}
+
+async function expectInitial(page: Page) {
+  await expect(total(page)).toHaveValue("");
+  await expect(count(page)).toHaveValue("");
+  await expect(unit(page, 100)).toBeChecked();
+  await expect(names(page)).toHaveCount(0);
+  await expect(page.getByText("合計金額と人数を入力すると")).toBeVisible();
+}
+
+test("AC8: 再読み込みしても入力と結果が残る", async ({ page }) => {
+  await fillEverything(page);
+  await page.reload();
+  await expectEverything(page);
+});
+
+test("AC8: 人数を直している途中で再読み込みしても、参加者の入力は残る", async ({ page }) => {
+  await fillEverything(page);
+  await count(page).fill("");
+  await page.reload();
+  await expect(names(page).nth(2)).toHaveValue("太郎");
+  await count(page).fill("4");
+  await expectEverything(page);
+});
+
+test("AC8: 「最初から」は確認のあとで全部消し、取り消すと何も変わらない", async ({ page }) => {
+  await fillEverything(page);
+  page.once("dialog", (dialog) => void dialog.dismiss());
+  await reset(page).click();
+  await expectEverything(page);
+
+  page.once("dialog", (dialog) => void dialog.accept());
+  await reset(page).click();
+  await expectInitial(page);
+  await page.reload();
+  await expectInitial(page);
+  await count(page).fill("4");
+  await expect(names(page).nth(2)).toHaveValue("");
+  await expect(fixed(page, 3)).toHaveValue("");
+});
+
+test("AC8: 保存内容が壊れていても使える", async ({ page }) => {
+  for (const broken of ["{", '{"total":1}', "null"]) {
+    await fill(page, "1", "2"); // 保存先のキーを作る
+    await page.evaluate((text) => {
+      for (const key of Object.keys(localStorage)) localStorage.setItem(key, text);
+    }, broken);
+    await page.reload();
+    await expectInitial(page);
+    await fill(page, "10000", "2");
+    await expect(amounts(page)).toHaveText(["5,000円", "5,000円"]);
+  }
+});
+
+test("AC8: 保存できない環境でも使える", async ({ page }) => {
+  await page.addInitScript(() => {
+    Object.defineProperty(window, "localStorage", {
+      get() {
+        throw new Error("blocked");
+      },
+    });
+  });
+  await page.reload();
+  await fill(page, "10000", "2");
+  await expect(amounts(page)).toHaveText(["5,000円", "5,000円"]);
+  page.once("dialog", (dialog) => void dialog.accept());
+  await reset(page).click();
+  await expectInitial(page);
+});

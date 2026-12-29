@@ -2,6 +2,7 @@ import { calculate, readCount, type Errors } from "./calculate";
 import { formatYen } from "./format";
 import { buildMessage } from "./message";
 import { checkName, defaultName } from "./name";
+import { clearState, loadState, saveState, type State } from "./state";
 
 const $ = <T extends HTMLElement>(selector: string) => {
   const element = document.querySelector<T>(selector);
@@ -84,21 +85,27 @@ function showError(element: HTMLElement, message: string | undefined, input?: HT
   input?.setAttribute("aria-invalid", String(Boolean(message)));
 }
 
+function addRows(count: number) {
+  while (rows.length < count) rows.push(createRow(rows.length));
+}
+
 function showRows() {
   const count = readCount(countInput.value);
   if (typeof count === "number") shown = count;
-  while (rows.length < shown) rows.push(createRow(rows.length));
+  addRows(shown);
   while (people.children.length > shown) people.lastElementChild?.remove();
   people.append(...rows.slice(people.children.length, shown).map((row) => row.element));
   return rows.slice(0, shown);
 }
+
+const selectedUnit = () => Number($<HTMLInputElement>("#units input:checked").value);
 
 function render() {
   const visible = showRows();
   const result = calculate({
     total: totalInput.value,
     count: countInput.value,
-    unit: Number($<HTMLInputElement>("#units input:checked").value),
+    unit: selectedUnit(),
     fixed: visible.map((row) => row.fixed?.value ?? ""),
   });
   const untouched = shown === 0 && !totalInput.value.trim() && !countInput.value.trim();
@@ -154,6 +161,44 @@ async function copyResult() {
   copyText.select();
 }
 
-$("main").addEventListener("input", render);
+const currentState = (): State => ({
+  total: totalInput.value,
+  count: countInput.value,
+  unit: selectedUnit(),
+  shown,
+  people: rows.map((row) => ({ name: row.name.value, fixed: row.fixed?.value ?? "" })),
+});
+
+function applyState(state: State) {
+  totalInput.value = state.total;
+  countInput.value = state.count;
+  $<HTMLInputElement>(`#units input[value="${state.unit}"]`).checked = true;
+  shown = state.shown;
+  rows.length = 0;
+  people.replaceChildren();
+  addRows(state.people.length);
+  state.people.forEach(({ name, fixed }, i) => {
+    const row = rows[i];
+    if (row) row.name.value = name;
+    if (row?.fixed) row.fixed.value = fixed;
+  });
+  render();
+}
+
+function reset() {
+  if (!confirm("すべての入力を消して、最初からやり直しますか？")) return;
+  clearState();
+  applyState({ total: "", count: "", unit: 100, shown: 0, people: [] });
+  totalInput.focus();
+}
+
+$("main").addEventListener("input", () => {
+  render();
+  saveState(currentState());
+});
 copyButton.addEventListener("click", () => void copyResult());
-render();
+$("#reset").addEventListener("click", reset);
+
+const saved = loadState();
+if (saved) applyState(saved);
+else render();
