@@ -4,6 +4,8 @@ import { parseState } from "./state";
 const state = {
   total: "１００００",
   count: "2",
+  totalUsed: true,
+  countUsed: true,
   unit: 500,
   shown: 2,
   people: [
@@ -14,6 +16,12 @@ const state = {
 
 test("AC8: 保存した入力をそのまま読み込む", () => {
   expect(parseState(JSON.stringify(state))).toEqual(state);
+});
+
+test("AC8: 以前の版の保存内容も読み込む", () => {
+  // undefined の項目は JSON に書き出されない。
+  const old = JSON.stringify({ ...state, totalUsed: undefined, countUsed: undefined });
+  expect(parseState(old)).toEqual({ ...state, totalUsed: false, countUsed: false });
 });
 
 test.each([

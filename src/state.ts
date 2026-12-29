@@ -4,13 +4,24 @@ import { MAX_PEOPLE, UNITS } from "./calculate";
 export interface State {
   total: string;
   count: string;
+  /** 一度でも入力した欄か。空欄に戻したときだけ、理由を出すため。 */
+  totalUsed: boolean;
+  countUsed: boolean;
   unit: number;
   /** 表示中の人数。people には、人数を減らして隠れた人も入る。 */
   shown: number;
   people: { name: string; fixed: string }[];
 }
 
-export const EMPTY: State = { total: "", count: "", unit: 100, shown: 0, people: [] };
+export const EMPTY: State = {
+  total: "",
+  count: "",
+  totalUsed: false,
+  countUsed: false,
+  unit: 100,
+  shown: 0,
+  people: [],
+};
 
 const KEY = "warikan";
 
@@ -37,7 +48,10 @@ export function parseState(text: string | null): State | null {
     if (!isRecord(person) || !isLine(person.name) || !isLine(person.fixed)) return null;
     checked.push({ name: person.name, fixed: person.fixed });
   }
-  return { total, count, unit, shown, people: checked };
+  // 以前の版の保存内容には totalUsed と countUsed がない。
+  const totalUsed = data.totalUsed === true;
+  const countUsed = data.countUsed === true;
+  return { total, count, totalUsed, countUsed, unit, shown, people: checked };
 }
 
 // 保存できない環境では localStorage に触れるだけで例外になる。その場合は保存せずに使う。

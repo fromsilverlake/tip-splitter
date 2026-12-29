@@ -439,3 +439,15 @@ test("AC6: 人数を減らして隠れた人の入力は、再読み込みして
   await expect(page.getByLabel("3人目の名前")).toHaveValue("花子");
   await expect(fixed(page, 3)).toHaveValue("2000");
 });
+
+test("AC3: 一度入力して空欄に戻した欄の理由は、再読み込みしても残る", async ({ page }) => {
+  await fill(page, "20000", "4");
+  await total(page).fill("");
+  await page.reload();
+  await expect(page.getByText("合計金額が空欄です")).toBeVisible();
+  await total(page).fill("20000");
+  await count(page).fill("");
+  await page.reload();
+  await expect(page.getByText("人数が空欄です")).toBeVisible();
+  await expect(page.getByText("合計金額が空欄です")).toBeHidden();
+});

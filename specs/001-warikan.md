@@ -59,3 +59,5 @@ None
 - Review: code-review found `-0` shown as "-0円" and the split error out of sight in long lists; both fixed with tests. Simplifications applied. Security review of the app: nothing found. Findings in `.claude/hooks/guard.mjs` and `scripts/merge-approved.mjs` are outside this spec; left for the user, listed in the pull request.
 - Evaluator round 1: PASS on AC1-AC9 (app code at commit b4bf23d, unchanged since).
 - Pull request #1 opened; CI try 1: all checks pass. Status set to built.
+- After the pull request: unused fields no longer show an error, a reset in one tab clears the others, and two error messages are clearer; setup files updated.
+- Evaluator round 2: FAIL on AC3, the rest pass. The reason for a field emptied again disappeared after a reload (caused by the unused-field change). Fixed with a test that failed first.

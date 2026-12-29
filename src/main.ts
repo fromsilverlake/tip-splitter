@@ -182,6 +182,8 @@ async function copyResult() {
 const currentState = (): State => ({
   total: totalInput.value,
   count: countInput.value,
+  totalUsed: used.has(totalInput),
+  countUsed: used.has(countInput),
   unit: selectedUnit(),
   shown,
   people: rows.map((row) => ({ name: row.name.value, fixed: row.fixed?.value ?? "" })),
@@ -193,6 +195,8 @@ function applyState(state: State) {
   $<HTMLInputElement>(`#units input[value="${state.unit}"]`).checked = true;
   shown = state.shown;
   used.clear();
+  if (state.totalUsed) used.add(totalInput);
+  if (state.countUsed) used.add(countInput);
   rows.length = 0;
   people.replaceChildren();
   state.people.forEach(({ name, fixed }, i) => {
