@@ -25,13 +25,13 @@ export interface Errors {
 export type Result = { ok: true; total: number; amounts: number[] } | { ok: false; errors: Errors };
 
 /** 正しい整数ならその値、そうでなければ理由と直し方を返す。 */
-function readNumber(text: string, name: string, min: number, max: number, howToFix: string): number | string {
+function readNumber(text: string, name: string, min: number, max: number, howToFix: string, tooMuch = "大きすぎます"): number | string {
   const parsed = parseInteger(text);
   const value = parsed.value;
   if (value === undefined) return `${name}${parsed.problem}${howToFix}`;
   if (value < 0) return `${name}がマイナスです。${howToFix}`;
   if (value < min) return `${name}が少なすぎます。${howToFix}`;
-  if (value > max) return `${name}が大きすぎます。${howToFix}`;
+  if (value > max) return `${name}が${tooMuch}。${howToFix}`;
   return value;
 }
 
@@ -39,12 +39,12 @@ const readTotal = (text: string) =>
   readNumber(text, "合計金額", 1, MAX_TOTAL, `1円以上、${formatYen(MAX_TOTAL)}以下の整数で入力してください。`);
 
 export const readCount = (text: string) =>
-  readNumber(text, "人数", 2, MAX_PEOPLE, `2〜${MAX_PEOPLE}の整数で入力してください。`);
+  readNumber(text, "人数", 2, MAX_PEOPLE, `2〜${MAX_PEOPLE}の整数で入力してください。`, "多すぎます");
 
 const readFixed = (text: string) =>
   text.trim() === ""
     ? null
-    : readNumber(text, "固定額", 0, MAX_TOTAL, "0以上の整数で入力するか、空欄にしてください。");
+    : readNumber(text, "固定額", 0, MAX_TOTAL, `0円以上、${formatYen(MAX_TOTAL)}以下の整数で入力するか、空欄にしてください。`);
 
 export function calculate({ total: totalText, count: countText, unit, fixed: fixedTexts }: Input): Result {
   const total = readTotal(totalText);

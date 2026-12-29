@@ -385,3 +385,57 @@ test("AC3: 参加者が多くても、固定額の超過と単位の理由が編
   await expect(error).toContainText("単位を1円にしてください");
   await expect(error).toBeInViewport({ ratio: 1 });
 });
+
+test("AC3: まだ入力していない欄は、エラーにせず案内を出し続ける", async ({ page }) => {
+  const guide = page.getByText("合計金額と人数を入力すると");
+  await total(page).fill("1");
+  await expect(guide).toBeVisible();
+  await expect(page.locator(".error:visible")).toHaveCount(0);
+  await expect(page.getByText("エラーを直すとコピーできます")).toBeHidden();
+
+  await total(page).fill("");
+  await expect(page.getByText("合計金額が空欄です")).toBeVisible(); // 入力してから消したら、理由を出す
+
+  await total(page).fill("10000");
+  await count(page).fill("3");
+  await expect(guide).toBeHidden();
+  await expect(amounts(page)).toHaveText(["3,200円", "3,400円", "3,400円"]);
+});
+
+test("AC3: 人数から先に入力しても、合計金額をエラーにしない", async ({ page }) => {
+  await count(page).fill("3");
+  await expect(page.getByText("合計金額と人数を入力すると")).toBeVisible();
+  await expect(page.locator(".error:visible")).toHaveCount(0);
+  await count(page).fill("31");
+  await expect(page.getByText("人数が多すぎます")).toBeVisible();
+});
+
+test("AC8: 別のタブで「最初から」を押したら、消した入力は戻らない", async ({ page, context }) => {
+  await fill(page, "10000", "3");
+  await page.getByLabel("2人目の名前").fill("太郎");
+  const other = await context.newPage();
+  await other.goto("/");
+  await expect(other.getByLabel("2人目の名前")).toHaveValue("太郎");
+
+  page.on("dialog", (dialog) => dialog.accept());
+  await page.getByRole("button", { name: "最初から" }).click();
+  await expect(other.getByLabel("2人目の名前")).toHaveCount(0);
+  await expect(total(other)).toHaveValue("");
+
+  await total(other).fill("500");
+  await page.reload();
+  await expect(total(page)).toHaveValue("500");
+  await count(page).fill("3");
+  await expect(page.getByLabel("2人目の名前")).toHaveValue("");
+});
+
+test("AC6: 人数を減らして隠れた人の入力は、再読み込みしても残る", async ({ page }) => {
+  await fill(page, "10000", "3");
+  await page.getByLabel("3人目の名前").fill("花子");
+  await fixed(page, 3).fill("2000");
+  await count(page).fill("2");
+  await page.reload();
+  await count(page).fill("3");
+  await expect(page.getByLabel("3人目の名前")).toHaveValue("花子");
+  await expect(fixed(page, 3)).toHaveValue("2000");
+});

@@ -10,6 +10,8 @@ export interface State {
   people: { name: string; fixed: string }[];
 }
 
+export const EMPTY: State = { total: "", count: "", unit: 100, shown: 0, people: [] };
+
 const KEY = "warikan";
 
 const isRecord = (value: unknown): value is Record<string, unknown> => typeof value === "object" && value !== null;
@@ -62,4 +64,11 @@ export function clearState(): void {
   } catch {
     // 保存されていない
   }
+}
+
+/** 別のタブで保存内容が消されたときに呼ぶ。 */
+export function onCleared(callback: () => void): void {
+  addEventListener("storage", (event) => {
+    if ((event.key === KEY || event.key === null) && event.newValue === null) callback();
+  });
 }

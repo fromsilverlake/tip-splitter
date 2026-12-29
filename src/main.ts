@@ -3,7 +3,7 @@ import { describe } from "./describe";
 import { formatYen } from "./format";
 import { buildMessage } from "./message";
 import { checkName, defaultName } from "./name";
-import { clearState, loadState, saveState, type State } from "./state";
+import { clearState, EMPTY, loadState, onCleared, saveState, type State } from "./state";
 
 const $ = <T extends HTMLElement>(selector: string) => {
   const element = document.querySelector<T>(selector);
@@ -31,6 +31,8 @@ interface Row {
 const rows: Row[] = [];
 /** 表示中の人数。人数の欄を直している間は、直前の正しい人数のまま。 */
 let shown = 0;
+/** 一度でも入力した欄。まだの欄は、空でもエラーにしない。 */
+const used = new Set<HTMLInputElement>();
 /** コピーする文章。コピーできない間は null。 */
 let message: string | null = null;
 
@@ -107,10 +109,13 @@ function render() {
     unit: selectedUnit(),
     fixed: visible.map((row) => row.fixed?.value ?? ""),
   });
-  const untouched = shown === 0 && !totalInput.value.trim() && !countInput.value.trim();
-  const errors: Errors = result.ok || untouched ? { fixed: [] } : result.errors;
+  const errors: Errors = result.ok ? { fixed: [] } : { ...result.errors };
+  for (const input of [totalInput, countInput]) if (input.value.trim()) used.add(input);
+  const waiting = !used.has(totalInput) || !used.has(countInput);
+  if (!used.has(totalInput)) delete errors.total;
+  if (!used.has(countInput)) delete errors.count;
 
-  $("#guide").hidden = !untouched;
+  $("#guide").hidden = !waiting;
   showError($("#total-error"), errors.total, totalInput);
   showError($("#count-error"), errors.count, countInput);
   showError($("#split-error"), errors.fixedSum ?? errors.unit);
@@ -124,11 +129,11 @@ function render() {
   });
 
   const isFixed = visible.map((row) => Boolean(row.fixed?.value.trim()));
-  announce(untouched ? "" : describe(result, isFixed, nameErrors));
+  announce(describe(result.ok ? result : { ok: false, errors }, isFixed, nameErrors));
 
   const copyable = result.ok && !nameErrors.some(Boolean);
   setMessage(copyable ? buildMessage(result.total, names, result.amounts) : null);
-  $("#copy-hint").hidden = copyable || untouched;
+  $("#copy-hint").hidden = copyable || waiting;
 }
 
 let announcing: number | undefined;
@@ -187,6 +192,7 @@ function applyState(state: State) {
   countInput.value = state.count;
   $<HTMLInputElement>(`#units input[value="${state.unit}"]`).checked = true;
   shown = state.shown;
+  used.clear();
   rows.length = 0;
   people.replaceChildren();
   state.people.forEach(({ name, fixed }, i) => {
@@ -201,7 +207,7 @@ function applyState(state: State) {
 function reset() {
   if (!confirm("すべての入力を消して、最初からやり直しますか？")) return;
   clearState();
-  applyState({ total: "", count: "", unit: 100, shown: 0, people: [] });
+  applyState(EMPTY);
   totalInput.focus();
 }
 
@@ -211,6 +217,8 @@ $("main").addEventListener("input", () => {
 });
 copyButton.addEventListener("click", () => void copyResult());
 $("#reset").addEventListener("click", reset);
+// 残しておくと、このタブで次に入力したときに、消したはずの内容がまた保存される。
+onCleared(() => applyState(EMPTY));
 
 const saved = loadState();
 if (saved) applyState(saved);
