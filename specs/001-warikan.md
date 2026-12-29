@@ -47,3 +47,4 @@ None
 
 ## Build log
 - Branch `feat/001-warikan` created from origin/main.
+- Foundation done: Vite, Vitest, Playwright, ESLint; check and e2e pass.
