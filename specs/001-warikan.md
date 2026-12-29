@@ -54,3 +54,4 @@ None
 - Branch `feat/001-warikan` created from origin/main.
 - Foundation done: Vite, Vitest, Playwright, ESLint; check and e2e pass.
 - AC1〜AC9 implemented test-first, one at a time; all tests pass.
+- Review: code-review found `-0` shown as "-0円" and the split error out of sight in long lists; both fixed with tests. Simplifications applied. Security review of the app: nothing found. Findings in `.claude/hooks/guard.mjs` and `scripts/merge-approved.mjs` are outside this spec; left for the user, listed in the pull request.

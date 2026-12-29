@@ -28,7 +28,7 @@ export type Result = { ok: true; total: number; amounts: number[] } | { ok: fals
 function readNumber(text: string, name: string, min: number, max: number, howToFix: string): number | string {
   const parsed = parseInteger(text);
   const value = parsed.value;
-  if (value === undefined) return `${parsed.problem(name)}${howToFix}`;
+  if (value === undefined) return `${name}${parsed.problem}${howToFix}`;
   if (value < 0) return `${name}がマイナスです。${howToFix}`;
   if (value < min) return `${name}が少なすぎます。${howToFix}`;
   if (value > max) return `${name}が大きすぎます。${howToFix}`;

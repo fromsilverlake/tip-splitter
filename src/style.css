@@ -10,6 +10,10 @@
   line-height: 1.5;
 }
 
+html {
+  scroll-padding-top: 8rem; /* 残したエラーの下に入力欄が隠れないようにする */
+}
+
 * {
   box-sizing: border-box;
 }
@@ -130,6 +134,16 @@ fieldset {
 
 .error::before {
   content: "⚠ ";
+}
+
+/* 参加者が多くても、下の行を直しながら読めるように画面の上に残す。 */
+#split-error {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 8px 0;
+  background: #fff;
+  border-bottom: 2px solid var(--text);
 }
 
 #people {

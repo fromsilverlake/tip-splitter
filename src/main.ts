@@ -88,14 +88,10 @@ function showError(element: HTMLElement, message: string | undefined, input?: HT
   input?.setAttribute("aria-invalid", String(Boolean(message)));
 }
 
-function addRows(count: number) {
-  while (rows.length < count) rows.push(createRow(rows.length));
-}
-
 function showRows() {
   const count = readCount(countInput.value);
   if (typeof count === "number") shown = count;
-  addRows(shown);
+  while (rows.length < shown) rows.push(createRow(rows.length));
   while (people.children.length > shown) people.lastElementChild?.remove();
   people.append(...rows.slice(people.children.length, shown).map((row) => row.element));
   return rows.slice(0, shown);
@@ -117,16 +113,16 @@ function render() {
   $("#guide").hidden = !untouched;
   showError($("#total-error"), errors.total, totalInput);
   showError($("#count-error"), errors.count, countInput);
-  showError($("#unit-error"), errors.unit);
-  showError($("#fixed-sum-error"), errors.fixedSum);
+  showError($("#split-error"), errors.fixedSum ?? errors.unit);
+
+  const names = visible.map((row) => row.name.value);
+  const nameErrors = names.map(checkName);
   visible.forEach((row, i) => {
-    showError(row.nameError, checkName(row.name.value), row.name);
+    showError(row.nameError, nameErrors[i], row.name);
     showError(row.fixedError, errors.fixed[i], row.fixed);
     row.amount.textContent = result.ok ? formatYen(result.amounts[i] ?? 0) : "";
   });
 
-  const names = visible.map((row) => row.name.value);
-  const nameErrors = names.map(checkName);
   const isFixed = visible.map((row) => Boolean(row.fixed?.value.trim()));
   announce(untouched ? "" : describe(result, isFixed, nameErrors));
 
@@ -147,7 +143,10 @@ function setMessage(next: string | null) {
   if (next === message) return;
   message = next;
   copyButton.disabled = message === null;
-  // 前の結果についての表示を残さない。
+  clearCopyFeedback(); // 前の結果についての表示を残さない
+}
+
+function clearCopyFeedback() {
   copyStatus.textContent = "";
   copyText.hidden = true;
 }
@@ -155,8 +154,7 @@ function setMessage(next: string | null) {
 async function copyResult() {
   const text = message;
   if (text === null) return;
-  copyStatus.textContent = "";
-  copyText.hidden = true;
+  clearCopyFeedback();
   let copied = true;
   try {
     await navigator.clipboard.writeText(text);
@@ -191,11 +189,11 @@ function applyState(state: State) {
   shown = state.shown;
   rows.length = 0;
   people.replaceChildren();
-  addRows(state.people.length);
   state.people.forEach(({ name, fixed }, i) => {
-    const row = rows[i];
-    if (row) row.name.value = name;
-    if (row?.fixed) row.fixed.value = fixed;
+    const row = createRow(i);
+    row.name.value = name;
+    if (row.fixed) row.fixed.value = fixed;
+    rows.push(row);
   });
   render();
 }

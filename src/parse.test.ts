@@ -10,6 +10,7 @@ test.each([
   [" 10000 ", 10000],
   ["　１００００　", 10000],
   ["－５", -5],
+  ["-0", 0],
   ["−5", -5],
 ])("AC4: 「%s」を数として読む", (text, value) => {
   expect(parseInteger(text).value).toBe(value);
@@ -27,5 +28,5 @@ test.each([
 ])("AC3/AC4: 「%s」を別の金額として読まない", (text, reason) => {
   const parsed = parseInteger(text);
   expect(parsed.value).toBeUndefined();
-  expect(parsed.value === undefined && parsed.problem("合計金額")).toContain(reason);
+  expect(parsed.value === undefined && parsed.problem).toContain(reason);
 });

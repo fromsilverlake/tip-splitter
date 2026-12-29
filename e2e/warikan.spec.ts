@@ -372,3 +372,16 @@ test("AC9: 長すぎる名前のエラーも読み上げソフトに伝わる", 
   await expect(announcement).toContainText("2人目の名前は20文字までです。");
   await expect(names(page).nth(1)).toHaveAccessibleDescription(/名前は20文字までです。/);
 });
+
+test("AC3: 参加者が多くても、固定額の超過と単位の理由が編集中の画面に見える", async ({ page }) => {
+  await fill(page, "10000", "30");
+  await fixed(page, 25).evaluate((input) => input.scrollIntoView({ block: "center" }));
+  await fixed(page, 25).fill("10001");
+  const error = page.locator(".error:visible");
+  await expect(error).toContainText("会計の10,000円を超えています");
+  await expect(error).toBeInViewport({ ratio: 1 });
+  await expect(fixed(page, 25)).toBeInViewport({ ratio: 1 });
+  await fixed(page, 25).fill("9000");
+  await expect(error).toContainText("単位を1円にしてください");
+  await expect(error).toBeInViewport({ ratio: 1 });
+});
