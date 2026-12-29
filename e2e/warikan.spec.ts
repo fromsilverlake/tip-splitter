@@ -86,3 +86,15 @@ test("AC3: 切り上げで幹事が負になるときは小さい単位を案内
   await unit(page, 100).check();
   await expect(amounts(page)).toHaveText(["200円", "200円", "200円", "200円", "200円"]);
 });
+
+test("AC4: 全角数字とカンマ入りの入力を受け付け、金額をカンマ付きで出す", async ({ page }) => {
+  for (const text of ["１００００", "10,000", "１０，０００"]) {
+    await fill(page, "", "");
+    await fill(page, text, "３");
+    await expect(amounts(page)).toHaveText(["3,200円", "3,400円", "3,400円"]);
+    await expect(total(page)).toHaveValue(text);
+  }
+  await fill(page, "9,999,999", "2");
+  await fixed(page, 2).fill("１，０００");
+  await expect(amounts(page)).toHaveText(["9,998,999円", "1,000円"]);
+});
