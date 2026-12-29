@@ -61,3 +61,4 @@ None
 - Pull request #1 opened; CI try 1: all checks pass. Status set to built.
 - After the pull request: unused fields no longer show an error, a reset in one tab clears the others, and two error messages are clearer; setup files updated.
 - Evaluator round 2: FAIL on AC3, the rest pass. The reason for a field emptied again disappeared after a reload (caused by the unused-field change). Fixed with a test that failed first.
+- Evaluator round 3: PASS on AC1-AC9 (app code at commit 974d5fe).
