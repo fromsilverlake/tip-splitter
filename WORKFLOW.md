@@ -1,63 +1,80 @@
-# How this setup works
+# このワークフローの使い方
 
-You decide what to build and approve the result. Claude does everything in between.
+あなたが決めるのは「何を作るか」と「取り込んでよいか」の2つです。その間はClaudeが進めます。
 
 ```text
- YOU               CLAUDE, UNATTENDED                                                     YOU
-/spec idea  ->  /build: branch > code + tests > simplify > evaluator > review > PR  ->  /approve
-(interview)               ^                                     |
-                          +---------- fix what failed <---------+
+あなた           Claude(無人)                                         あなた
+/spec 作りたいもの → /build: テストと実装 → レビュー → 評価 → PR → CI → /approve 番号
+(質問に答えて承認)              ↑                │
+                              └ 直して再評価 ──┘ 最大3回
 ```
 
-## Build something
+## 1. 最初に1回だけ(新しいアプリごと)
 
-1. **Spec.** In Claude Code, type `/spec a booking app for my barber shop`. Claude interviews you, then writes `specs/001-....md` with testable acceptance criteria. Read the criteria carefully: this is where your time matters most.
-2. **Build.** Pick one:
-   - In a fresh session (`/clear`), in auto mode: `/build specs/001-....md`
-   - From a terminal, with nobody watching: `node scripts/autopilot.mjs specs/001-....md --budget 25`
-3. **Approve.** Read the pull request's evidence table and try the app. Then type `/approve 12` (the pull request number). Claude waits for CI, merges, deletes the branch, updates your local `main` and checks it. The approval covers only the commit you saw: if the code changes afterwards, you're asked again.
+「GitHubの準備をして」と頼めば、1と2はClaudeが行います。**最初の`/build`より前に済ませてください。** GitHubがないとPRが作れず、`/approve`も使えません。
 
-**Keys.** `/spec` lists the names it needs in `.env.example`. You put the values in `.env.local`, which stays out of git. Autopilot won't start while a required key is missing. Production, CI and cloud sessions each need their own copy.
+1. **GitHubに置く。** 設定ファイルを`main`にコミットし、`gh repo create <名前> --private --source . --push`を実行します。アプリがまだないので、最初のCIは失敗します。無視して大丈夫です。
+2. **`main`を保護する。** GitHubのSettings > Rules > Rulesetsで、PRと、`check`と`security`の合格を必須にします。Advanced SecurityでDependabot alertsも有効にします。公開リポジトリでは、secret scanningとpush protectionも有効にします。
+   - **無料プランの非公開リポジトリでは、この保護は使えません。** その場合も`/approve`はCIの合格を確かめますが、GitHub側では何も止めません。
+3. **フォルダを信頼する。** ターミナルでこのフォルダを開き、`claude`を起動して、信頼するか聞かれたら承認します。これをしないと、評価役がブラウザの道具を使えません。
 
-Small fixes don't need a spec. Just ask.
+## 2. 作る
 
-## What keeps it honest
+1. **仕様を決める。** `/spec 美容室の予約アプリ`のように入力し、質問に答えます。最後に出る**合格条件**が、完成の基準になります。ここに一番時間をかけてください。
+2. **作らせる。** どちらかを選びます。
+   - 新しい会話(`/clear`のあと)で`/build specs/001-….md`
+   - ターミナルで`node scripts/autopilot.mjs specs/001-….md --budget 25`(見ていなくてよい場合)
+3. **試して承認する。** 最後の報告とPRに、アプリの開き方が書かれます。試してよければ`/approve 12`のように、PRの番号を入力します。CIの確認、merge、後片付けまで自動です。承認したあとにコードが変わったら、もう一度聞かれます。
 
-| Layer | What it does | Can Claude skip it? |
+小さな修正に仕様は要りません。そのまま頼んでください。
+
+- **費用:** `--budget`は推定利用額の上限(ドル)です。定額プランでは請求額ではなく、プランの利用枠を使う目安です。`/build`には上限がありません。
+- **鍵:** `/spec`が必要な名前を`.env.example`に書き、あなたが値を`.env.local`に入れます。GitHubには上がりません。**テスト用の鍵と、開発専用のデータベースだけ**を入れてください。テストや評価が、中のデータを壊すことがあります。
+
+## 3. 困ったときに入力すること
+
+| 状況 | 入力すること |
+| :- | :- |
+| 途中で止まった(通信、PCの再起動) | 同じ`/build`かautopilotのコマンドをもう一度。続きから進みます |
+| 一部だけ完成(`partial`)した | 「PR 12のAC4を完成させて」。merge済みなら`/spec AC4を完成させる` |
+| 自分でバグを見つけた | 何をして、どうなるはずが、どうなったかを書く。直したPRができます |
+| mergeしたら悪くなった | 「PR 12を取り消して」。コードを戻すPRができます。変わったデータは戻りません |
+| アプリの開き方を忘れた | 「アプリを起動して」 |
+| ほかの人にも使ってもらいたい | 「公開の手順を案内して」。最後の公開操作はあなたが行います |
+
+## 4. 失敗したときの動き
+
+| 失敗したもの | Claudeの動き | 上限 |
 | :- | :- | :- |
-| `CLAUDE.md` | Commands and conventions | Yes, it's guidance |
-| `evaluator` agent | Uses the running app in a browser and passes or fails each criterion. It never sees how the code was written | It's a step in `/build` |
-| Stop hook | Claude can't finish while `npm run check` fails. Lets go after three failures on unchanged code, and says so | No |
-| Deny rules | No reading real `.env` files. Blocks the usual forms of force push, push to `main` and PR merge | Matches command text, so not airtight |
-| Folder limits | Claude's file tools can't read or write outside this project, in any permission mode. A complex shell command may ask first | Shell writes aren't covered |
-| Command guard | Blocks deleting outside the project, discarding uncommitted work, running code from the internet, and production deploys | Reads command text, so not airtight |
-| CI and GitHub branch protection | Same checks on a clean machine before a merge, plus a scan for leaked secrets and vulnerable dependencies | No, once you turn protection on |
+| 実装中のテスト | コードを直す。正解の値は変えない | なし(autopilotは予算まで) |
+| レビュー | バグを再現するテストを書いてから直す | 1回 |
+| 評価 | 同じく直し、動きが変わったら差分を別のagentが確認して、新しい評価役に渡す | 3回 |
+| PRのCI | 原因を直す | 3回 |
+| `/approve`のあとのCIや衝突 | 直して、もう一度承認を頼む | なし |
 
-## Set up once
+評価の上限に達したら、残った失敗を記録し、`partial`としてPRを出します。何が動かないかを読んで、取り込むか決めてください。
 
-1. **Put the repo on GitHub** after the first commit: `gh repo create <name> --private --source . --push`
-2. **Protect `main`.** On GitHub: Settings > Rules > Rulesets. Require a pull request and the `check` and `security` statuses. This is the only hard barrier between an agent and your main branch. GitHub may require a paid plan for this on private repos.
-3. **Know what bypass mode gives up.** The deny rules, folder limits and command guard still work in it, but the safety classifier doesn't, and `/ship` can't watch pull requests. Autopilot always runs in auto mode. Keep a backup of your files, and only use test keys in `.env.local`.
+## 5. 品質と安全を守るもの
 
-## Do more at once
+| 仕組み | 役割 | 限界 |
+| :- | :- | :- |
+| 評価役(`evaluator`) | 作業の経緯を知らずに、本物のブラウザで合否を決める | 同じ種類のAIなので、見落としはある |
+| Stop hook | `npm run check`が失敗したままでは終わらせない | 同じコードで3回失敗したら、そう伝えて終わる |
+| ガード | 次のものを拒否する。プロジェクト全体・git履歴・鍵ファイル・フォルダ外の削除、force push、`main`へのpush、`/approve`なしのmerge、リポジトリの削除、パッケージ公開と本番公開、鍵の表示 | スクリプトの中までは見えない |
+| CIと`main`の保護 | まっさらな環境で同じ確認をし、鍵の漏れを探す。部品の脆弱性は警告だけ | 保護は「最初に1回だけ」の2が必要 |
 
-- **Several features:** run `claude -w feature-name` in separate terminals. Each gets its own checkout.
-- **One change across many files:** `/batch <change>`
-- **With your computer off:** use Projects or cloud sessions at claude.ai/code. Project threads load this repo's `CLAUDE.md`, skills and agents, but not its hooks or deny rules, so CI and branch protection do that job there.
-- **Upkeep on a schedule:** `/schedule every Monday at 7am, use the maintain skill for flaky tests`. Other areas: `dead-code`, `deps`, `perf`, `docs`, `security`. Start with one and watch its first few runs.
+**bypassモードでは、ガードが拒否するもの以外は確認なしで実行されます。** 保存していない変更の破棄や、フォルダ外の変更も含みます。大事なファイルはバックアップしてください。autopilotはautoモードで動き、操作ごとに安全性が判定されます。
 
-## Keep it working
+## 6. ほかにできること
 
-- When Claude makes the same mistake twice, add a line to "Gotchas" in `CLAUDE.md`. If it must never happen, make it a hook or deny rule.
-- After a new model comes out, run `/doctor prompt-audit` and delete what's no longer needed.
-- `/usage` shows where your usage goes.
+- **定期的な手入れ:** `/maintain deps`(部品の更新)、`/maintain flaky`(不安定なテスト)など
+- **複数の機能を同時に作る:** ターミナルごとに`claude -w 機能名`。仕様も`/build`も、その中で行います
+- **使用量を見る:** `/usage`
 
-## Where the design comes from
+Claudeは、うまくいかなかった方法を`CLAUDE.md`の「Gotchas」に記録し、次から避けます。
 
-- [Claude Code best practices](https://code.claude.com/docs/en/best-practices): interview then spec, short `CLAUDE.md`, checks Claude can run, hooks for hard rules, and the list of outdated advice
-- [`/goal`](https://code.claude.com/docs/en/goal): how autopilot keeps going until the work is done
-- [Anthropic: harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps): the separate, skeptical evaluator that uses the live app, and one evaluation at the end instead of per sprint
-- [Andrej Karpathy, Sequoia Ascent 2026](https://karpathy.bearblog.dev/sequoia-ascent-2026/): people own the spec and plan, and automation reaches as far as you can verify
-- [Boris Cherny, creator of Claude Code, December 2026](https://x.com/bcherny/status/2135821781680509089) (read through [this write-up](https://explainx.ai/blog/boris-cherny-how-i-use-claude-code-12-tips-december-2026)): auto mode, a `verify` skill, product, design and security docs, scheduled maintenance
+## 設計のもとにした資料
 
-Left out as outdated: long `CLAUDE.md` files, teams of role-play agents (architect, frontend dev, backend dev), ALL-CAPS rules, "think harder" prompts, and custom "keep going" loops.
+- [Claude Code best practices](https://code.claude.com/docs/en/best-practices)と[`/goal`](https://code.claude.com/docs/en/goal)
+- [Anthropic: harness design for long-running apps](https://www.anthropic.com/engineering/harness-design-long-running-apps)
+- [Andrej Karpathy, Sequoia Ascent 2026](https://karpathy.bearblog.dev/sequoia-ascent-2026/)

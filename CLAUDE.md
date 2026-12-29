@@ -15,6 +15,7 @@ Every app in this repo exposes the same npm scripts. Create them when scaffoldin
 
 # Conventions
 
+- The user reads Japanese and isn't a developer. Write what they read in plain Japanese: questions, acceptance criteria, pull requests, reports. Code, commits and skills stay in English.
 - Work on a branch, never on `main`. The user approves a merge by typing `/approve <number>`. Never merge any other way.
 - Report evidence, not claims: the command you ran and its output, or a screenshot.
 - Fix the code, not the test. Change a test only when the spec changed, and say so in the pull request.
@@ -23,6 +24,9 @@ Every app in this repo exposes the same npm scripts. Create them when scaffoldin
 
 # Gotchas
 
-- Keep shell commands plain: no `( … )` subshells and at most one `cd`. The folder limits can't analyse those, so they stop to ask the user.
+- Git Bash paths like `/c/Users/...` inside Node code → Node can't resolve them → use `C:/Users/...`.
+- Git Bash arguments that start with `/`, such as `claude -p "/name"` → rewritten into a Windows path → prefix the command with `MSYS_NO_PATHCONV=1`, or use PowerShell.
+- `blockReadsOutsideWorkingDirectories` in the settings → asks for permission constantly, even in bypass mode → leave it out; `.claude/hooks/guard.mjs` covers the critical commands.
+- Stopping a backgrounded `npx` or `npm run` in Git Bash → the server behind it keeps running → stop the process that listens on the port, by its ID.
 
-Add a line here when the same mistake has been corrected twice. Remove lines that stop being true.
+When an approach fails, add a line here straight away: what fails → why → what works instead. Only if you confirmed the cause, it is likely to come up again, and the code doesn't show it. Keep about ten lines: merge similar ones and remove those that stop being true.

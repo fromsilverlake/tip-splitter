@@ -1,0 +1,46 @@
+<!doctype html>
+<html lang="ja">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>割り勘</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="/src/style.css" />
+  </head>
+  <body>
+    <main>
+      <h1>割り勘</h1>
+      <div class="field">
+        <label for="total">合計金額(円)</label>
+        <input id="total" type="text" inputmode="numeric" autocomplete="off" aria-describedby="total-error" />
+        <p id="total-error" class="error" hidden></p>
+      </div>
+      <div class="field">
+        <label for="count">人数(幹事を含む)</label>
+        <input id="count" type="text" inputmode="numeric" autocomplete="off" aria-describedby="count-error" />
+        <p id="count-error" class="error" hidden></p>
+      </div>
+      <fieldset id="units">
+        <legend>端数の単位</legend>
+        <div class="units">
+          <label><input type="radio" name="unit" value="1" />1円</label>
+          <label><input type="radio" name="unit" value="100" checked />100円</label>
+          <label><input type="radio" name="unit" value="500" />500円</label>
+        </div>
+        <p class="note">幹事以外をこの単位に切り上げ、幹事が残りを払います。</p>
+      </fieldset>
+      <p id="guide">合計金額と人数を入力すると、1人ずつの支払額が出ます。</p>
+      <p id="announcement" class="visually-hidden" role="status"></p>
+      <div>
+        <p id="split-error" class="error" hidden></p>
+        <ol id="people"></ol>
+      </div>
+      <button id="copy" type="button" disabled aria-describedby="copy-hint">結果をコピー</button>
+      <p id="copy-hint" hidden>エラーを直すとコピーできます。</p>
+      <p id="copy-status" role="status"></p>
+      <textarea id="copy-text" aria-label="コピーする文章" readonly hidden></textarea>
+      <button id="reset" type="button">最初から</button>
+    </main>
+    <script type="module" src="/src/main.ts"></script>
+  </body>
+</html>

@@ -1,0 +1,220 @@
+:root {
+  --text: #2b2b2b;
+  --muted: #595959;
+  --line: #767676;
+  --accent: #1b6b45;
+  color-scheme: light;
+  color: var(--text);
+  background: #fff;
+  font-family: system-ui, sans-serif;
+  line-height: 1.5;
+}
+
+html {
+  scroll-padding-top: 8rem; /* 残したエラーの下に入力欄が隠れないようにする */
+}
+
+* {
+  box-sizing: border-box;
+}
+
+[hidden] {
+  display: none !important;
+}
+
+body,
+h1,
+p,
+ol,
+fieldset {
+  margin: 0;
+  padding: 0;
+}
+
+main {
+  max-width: 480px;
+  margin: 0 auto;
+  padding: 16px 16px 48px;
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+}
+
+h1 {
+  font-size: 1.25rem;
+}
+
+label,
+legend {
+  padding: 0;
+  margin-bottom: 4px;
+  font-weight: 600;
+}
+
+input[type="text"],
+textarea,
+button {
+  font: inherit;
+  color: inherit;
+}
+
+input[type="text"],
+textarea {
+  display: block;
+  width: 100%;
+  min-height: 44px;
+  padding: 8px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+}
+
+input::placeholder {
+  color: var(--muted);
+  opacity: 1;
+}
+
+input[aria-invalid="true"] {
+  border: 2px solid var(--text);
+}
+
+:focus-visible {
+  outline: 3px solid var(--accent);
+  outline-offset: 2px;
+}
+
+fieldset {
+  min-width: 0;
+  border: 0;
+}
+
+.units {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 8px;
+}
+
+.units label {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 44px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  margin: 0;
+  font-weight: 400;
+}
+
+.units label:has(:checked) {
+  border: 2px solid var(--accent);
+  font-weight: 600;
+}
+
+.units input {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: var(--accent);
+}
+
+.units + .note {
+  margin-top: 4px;
+}
+
+.note {
+  color: var(--muted);
+  font-size: 0.875rem;
+}
+
+.error {
+  margin-top: 4px;
+  font-weight: 600;
+}
+
+.error::before {
+  content: "⚠ ";
+}
+
+/* 参加者が多くても、下の行を直しながら読めるように画面の上に残す。 */
+#split-error {
+  position: sticky;
+  top: 0;
+  margin: 0;
+  padding: 8px 0;
+  background: #fff;
+  border-bottom: 2px solid var(--text);
+}
+
+#people {
+  list-style: none;
+}
+
+.person {
+  padding: 16px 0;
+  border-top: 1px solid #d0d0d0;
+}
+
+.payment {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.payment .field {
+  flex: 0 1 8rem;
+  min-width: 0;
+}
+
+.field label {
+  display: block;
+}
+
+.payment .field label {
+  font-size: 0.875rem;
+  font-weight: 400;
+}
+
+.amount {
+  min-height: 44px;
+  margin-left: auto;
+  font-size: 1.625rem;
+  font-weight: 700;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  white-space: nowrap;
+}
+
+button {
+  min-height: 48px;
+  padding: 8px 16px;
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  background: #fff;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+#copy {
+  border-color: var(--accent);
+  background: var(--accent);
+  color: #fff;
+}
+
+#copy:disabled {
+  border-color: #e0e0e0;
+  background: #e0e0e0;
+  color: var(--muted);
+  cursor: default;
+}
+
+.visually-hidden {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
