@@ -23,6 +23,8 @@ Every app in this repo exposes the same npm scripts. Create them when scaffoldin
 
 # Gotchas
 
-- Keep shell commands plain: no `( … )` subshells and at most one `cd`. The folder limits can't analyse those, so they stop to ask the user.
+- Git Bash paths like `/c/Users/...` inside Node code → Node can't resolve them → use `C:/Users/...`.
+- Git Bash arguments that start with `/`, such as `claude -p "/name"` → rewritten into a Windows path → prefix the command with `MSYS_NO_PATHCONV=1`, or use PowerShell.
+- `blockReadsOutsideWorkingDirectories` in the settings → asks for permission constantly, even in bypass mode → leave it out; `.claude/hooks/guard.mjs` covers the critical commands.
 
-Add a line here when the same mistake has been corrected twice. Remove lines that stop being true.
+When an approach fails, add a line here straight away: what fails → why → what works instead. Only if you confirmed the cause, it is likely to come up again, and the code doesn't show it. Keep about ten lines: merge similar ones and remove those that stop being true.

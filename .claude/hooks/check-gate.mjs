@@ -4,36 +4,37 @@
 // identical code, so a session that is truly stuck can still report back. CI is the backstop.
 import { spawnSync } from "node:child_process";
 import { copyFileSync, existsSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { join, resolve } from "node:path";
+import { join } from "node:path";
 
 const input = JSON.parse(readFileSync(0, "utf8") || "{}");
 // A dev server left running is a "shell" task and must not switch the gate off.
 if (input.background_tasks?.some((t) => t.type === "subagent" || t.type === "workflow")) process.exit(0);
 
-const cwd = input.cwd || process.cwd();
+const cwd = existsSync(input.cwd ?? "") ? input.cwd : process.env.CLAUDE_PROJECT_DIR || process.cwd();
 const git = (args, env) => {
   const r = spawnSync("git", args, { cwd, encoding: "utf8", env: { ...process.env, ...env } });
   return r.status === 0 ? r.stdout.trim() : null;
 };
 
-const root = git(["rev-parse", "--show-toplevel"]);
+const root = git(["rev-parse", "--show-toplevel"]) ?? process.env.CLAUDE_PROJECT_DIR;
 if (!root) process.exit(0);
 const pkg = join(root, "package.json");
 if (!existsSync(pkg)) process.exit(0);
 try {
-  if (!JSON.parse(readFileSync(pkg, "utf8")).scripts?.check) process.exit(0);
+  if (!JSON.parse(readFileSync(pkg, "utf8").replace(/^\uFEFF/, "")).scripts?.check) process.exit(0);
 } catch {
   console.error("package.json is not valid JSON. Fix it before finishing.");
   process.exit(2);
 }
 
 // Hash the whole working tree (untracked files included) through a throwaway index.
-const gitDir = resolve(cwd, git(["rev-parse", "--absolute-git-dir"]));
+const gitDir = git(["-C", root, "rev-parse", "--absolute-git-dir"]);
+if (!gitDir) process.exit(0);
 const index = join(gitDir, `check-gate-index-${process.pid}`);
 if (existsSync(join(gitDir, "index"))) copyFileSync(join(gitDir, "index"), index);
 const env = { GIT_INDEX_FILE: index };
-git(["-C", root, "add", "-A"], env);
-const tree = git(["-C", root, "write-tree"], env);
+// If a file can't be added, the hash would describe older code, so don't trust it.
+const tree = git(["-C", root, "add", "-A"], env) === null ? null : git(["-C", root, "write-tree"], env);
 rmSync(index, { force: true });
 
 const stateFile = join(gitDir, "check-gate.json");
@@ -47,7 +48,7 @@ if (run.status === 0) {
   process.exit(0);
 }
 
-const failures = tree && state.failed === tree ? state.failures + 1 : 1;
+const failures = state.failures && state.failed === tree ? state.failures + 1 : 1;
 writeFileSync(stateFile, JSON.stringify({ failed: tree, failures }));
 if (failures > 3) {
   console.log(JSON.stringify({ systemMessage: "Stopped with `npm run check` still FAILING after three attempts without a code change." }));

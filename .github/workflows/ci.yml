@@ -38,8 +38,13 @@ jobs:
           echo "${GITLEAKS_SHA256}  gitleaks.tar.gz" | sha256sum --check
           tar -xzf gitleaks.tar.gz gitleaks
           ./gitleaks git --redact --no-banner .
+  # Not required for merging: an advisory may have no fix yet. /maintain deps deals with these.
+  audit:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v7
         with:
           node-version: 24
-      - name: Fail on high-severity vulnerabilities in production dependencies
-        run: npm audit --omit=dev --audit-level=high
+      - run: npm audit --omit=dev --audit-level=high

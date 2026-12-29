@@ -18,13 +18,24 @@ if (!existsSync(file)) fail("no approval on record. The user has to type /approv
 const { number, sha, at } = JSON.parse(readFileSync(file, "utf8"));
 if (Date.now() - at > 24 * 3600_000) fail("the approval is more than a day old. Ask the user to approve again.");
 
-const view = () => JSON.parse(must("gh", ["pr", "view", String(number), "--json", "state,headRefOid,headRefName,mergeable,url,isCrossRepository"]));
+const pause = (seconds) => new Promise((done) => setTimeout(done, seconds * 1000));
+// One network hiccup shouldn't end a long wait.
+async function view() {
+  for (let attempt = 1; ; attempt++) {
+    const r = run("gh", ["pr", "view", String(number), "--json", "state,headRefOid,headRefName,baseRefName,mergeable,mergeCommit,url,isCrossRepository"]);
+    if (r.status === 0) return JSON.parse(r.stdout);
+    if (attempt === 5) return null;
+    await pause(attempt * 5);
+  }
+}
 const deadline = Date.now() + 25 * 60_000;
 let pr;
 for (;;) {
-  pr = view();
+  pr = await view();
+  if (!pr) fail("GitHub can't be reached.");
   if (pr.state !== "OPEN") fail(`#${number} is already ${pr.state.toLowerCase()}.`);
   if (pr.headRefOid !== sha) fail(`#${number} changed after approval (${sha.slice(0, 7)} -> ${pr.headRefOid.slice(0, 7)}). Ask the user to review and approve again.`);
+  if (pr.baseRefName !== "main") fail(`#${number} no longer targets main.`);
   if (pr.mergeable === "CONFLICTING") fail("it conflicts with main.");
   const r = run("gh", ["pr", "checks", String(number), "--json", "name,bucket"]);
   let checks = [];
@@ -33,13 +44,18 @@ for (;;) {
   if (bad.length) fail(`CI failed: ${bad.map((c) => c.name).join(", ")}. See gh pr checks ${number}.`);
   if (REQUIRED.every((n) => checks.some((c) => c.name === n && c.bucket === "pass")) && pr.mergeable === "MERGEABLE") break;
   if (Date.now() > deadline) fail("CI did not finish within 25 minutes.");
-  await new Promise((done) => setTimeout(done, 10_000));
+  await pause(10);
 }
 
 must("gh", ["pr", "merge", String(number), "--squash", "--match-head-commit", sha]);
-if (view().state !== "MERGED") fail("GitHub accepted the request but has not merged it yet. Check the pull request.");
 rmSync(file, { force: true });
-console.log(`MERGED: ${pr.url}`);
+let merged = await view();
+for (let i = 0; i < 6 && merged?.state !== "MERGED"; i++) { await pause(5); merged = await view(); }
+if (merged?.state !== "MERGED") {
+  console.log(`MERGE REQUESTED, not confirmed yet: ${pr.url}. Check the pull request before doing anything else.`);
+  process.exit(0);
+}
+console.log(`MERGED: ${pr.url} as commit ${merged.mergeCommit?.oid}`);
 
 const branch = pr.headRefName;
 if (!pr.isCrossRepository && branch !== "main") {
@@ -49,7 +65,7 @@ if (!pr.isCrossRepository && branch !== "main") {
 if (run("git", ["status", "--porcelain"]).stdout.trim()) {
   console.log("Local files have uncommitted changes, so the local branches were left alone.");
 } else if (run("git", ["switch", "main"]).status !== 0 || run("git", ["pull", "--ff-only", "--prune"]).status !== 0) {
-  console.log("Merged, but local main could not be updated here. Run git switch main and git pull.");
+  console.log("Local main was not updated: it is checked out in another folder, or has its own commits. Pull there.");
 } else {
   const local = run("git", ["rev-parse", "--verify", "--quiet", `refs/heads/${branch}`]).stdout.trim();
   if (local === sha) run("git", ["branch", "-D", branch]);

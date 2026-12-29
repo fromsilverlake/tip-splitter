@@ -16,7 +16,7 @@ This is the one stage where the user's judgment is needed, so get everything the
    - `docs/DESIGN.md`: visual direction, tone, layout and accessibility expectations, specific enough to judge a screenshot against.
    - `docs/SECURITY.md`: the threat model. What is worth protecting, who might attack it, trust boundaries, rules that follow.
 5. Write `specs/NNN-short-name.md` (next free number) in the format below. Stay at the level of behaviour and high-level design. Wrong low-level detail in a spec spreads into the code.
-6. If the spec needs keys, add each name to `.env.example` with an empty value and a comment saying where to get it, plus `# optional` if the app works without it. Ask the user to put the real values in `.env.local` themselves, never in the chat.
+6. If the spec needs keys, add each name to `.env.example` with an empty value and a comment saying where to get it, ending in `# optional` if the app works without it. Ask the user to put the real values in `.env.local` themselves, never in the chat.
 7. Show the user the acceptance criteria and out-of-scope list, and revise until they approve. Then set `Status: approved` and tell them to start a fresh session with `/build specs/NNN-short-name.md`.
 
 If the idea is too big for one reviewable pull request, split it into several specs in build order. The first should be a thin end-to-end slice that runs.
@@ -34,5 +34,5 @@ Data model, main components, external services. High level only.
 ## Out of scope
 ## Defaults and assumptions
 ## Needed from the user
-Credentials, accounts, assets. "None" if none.
+Credentials, accounts, assets, and any secrets CI or production will need. "None" if none.
 ```
